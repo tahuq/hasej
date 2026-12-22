@@ -1,105 +1,96 @@
-# hasej
+# soker
 
-hasej validates file paths for unc map and reports problems in a stable, sortable format.
+Built with TypeScript, soker looks over dates and spans of time to score month handling, and returns a status value you can rely on.
 
-Unc map checks for file paths (python, single file, no dependencies)
+soker: TypeScript scorer for month arithmetic in time data
 
 
 ## Documentation
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about unc map
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/hasej/releases) and [wiki](https://github.com/tahuq/hasej/wiki)
+- [How to operate it](./USAGE.md) - invocation, switches, status values
+- [Design rationale](./DESIGN.md) - boundaries and report shape
+- [Answers](./FAQ.md) - on month scoring
+- [What changed](./CHANGELOG.md) - notes for every version
+- [Demo files](./EXAMPLES.md) - inputs next to output
+- [Downloads](../../releases) along with a [wiki](../../wiki)
 
-## Quick start
+## Why it exists
 
-```sh
-python -m hasej sample.path
-```
+Background. Time zone abbreviations like CST are ambiguous across regions. On top of that, epoch timestamps can be seconds, milliseconds or microseconds.
 
-From code:
-
-```python
-from main import run
-
-code = run(["--stop", "sample.path"])
-raise SystemExit(code)
-```
-
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
-
-## The problem
-
-What goes wrong in practice: Windows accepts both slashes but some APIs only one; and separately, case-insensitive file systems make Readme.md and README.md collide.
-
-## Setup
+## Day to day use
 
 ```sh
-pip install git+https://github.com/tahuq/hasej
+npx soker events.time
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Calling it from a program:
 
-## Checks
+```ts
+import { run as score } from "./index";
 
-- Symlinks can make two different paths point to one file.
-- Path length limits differ between systems and APIs.
-- Reserved names like CON and NUL cannot be files on Windows.
+process.exitCode = score(["--write", "events.time"]);
+```
 
-## Command-line options
+Status 0 means nothing wrong, 1 means issues were reported, 4 means the file could not be read.
+
+## Problems detected
+
+- One month after the last day of January could reasonably be several dates.
+- Leap seconds exist in UTC but most systems ignore them.
+- ISO 8601 allows week dates and ordinal dates as well as calendar dates.
+- The IANA time zone database changes several times a year.
+
+## Installation
+
+```sh
+npm install github:gomyx/soker
+```
+
+It is one module using nothing beyond what Node ships. Any release from 20 upward is fine.
+
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--from-stdin` | take input on standard input |
-| `--apply` | write fixes to a new file |
-| `--first N` | check only the first N paths |
-| `--stop` | halt after the first failing check |
-| `--json` | emit a JSON array of findings |
+| `--format ndjson` | one JSON object per finding |
+| `--write` | save a repaired copy as <input>.fixed |
+| `-` | read from stdin |
+| `--silent` | suppress output; rely on the exit code |
 
-## Not supported
+## Current limits
 
-Pathological inputs may be slow; correctness wins.
+Malformed timestamps are flagged, not repaired.
 
-## Common questions
+## Helping out
 
-**Same input, same output?**
-Yes, byte for byte.
+A patch accompanied by a sample case is simple to accept.
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+## Time handling facts
 
+An abbreviation alone cannot identify an offset, CST being the usual example. Epoch timestamps can be seconds, milliseconds or microseconds. Adding a month to January 31 has no single right answer. Leap seconds exist in UTC but most systems ignore them. ISO 8601 allows week dates and ordinal dates as well as calendar dates. Zone data goes stale quickly because governments keep altering rules.
 
-## Reporting issues
-
-Pull requests should add a test that fails before the fix.
-
-## Reference
-
-Windows accepts both slashes but some APIs only one. Case-insensitive file systems make Readme.md and README.md collide. Symlinks can make two different paths point to one file. Path length limits differ between systems and APIs. Reserved names like CON and NUL cannot be files on Windows. Unicode file names may be stored in NFC or NFD depending on the OS.
-
-## Example run
+## Example report
 
 ```
-[OK] hasej path=1 Windows accepts both slashes but some APIs only one
-[WARN] hasej path=2 case-insensitive file systems make Readme.md and README.md c
-[WARN] hasej path=3 symlinks can make two different paths point to one file
-[OK] hasej path=4 path length limits differ between systems and APIs
-[WARN] hasej path=5 reserved names like CON and NUL cannot be files on Windows
-[OK] hasej path=6 Unicode file names may be stored in NFC or NFD depending on 
-[FIXABLE] hasej path=7 Windows accepts both slashes but some APIs only one
+soker [repair] timestamp #1: time zone abbreviations like CST are ambiguous across region
+soker [pass] timestamp #2: epoch timestamps can be seconds, milliseconds or microsecond
+soker [pass] timestamp #3: adding a month to January 31 has no single right answer
+soker [repair] timestamp #4: leap seconds exist in UTC but most systems ignore them
+soker [pass] timestamp #5: ISO 8601 allows week dates and ordinal dates as well as cale
+soker [note] timestamp #6: the IANA time zone database changes several times a year
+soker [pass] timestamp #7: time zone abbreviations like CST are ambiguous across region
+soker [repair] timestamp #8: epoch timestamps can be seconds, milliseconds or microsecond
 ```
 
-## How it is tested
+## Quality
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Decisions
 
-Everything is a command-line option. Stable ordering of results. Fails closed; options open it up.
+Strict by default, with flags to loosen. Output is ordered and reproducible. Ambiguity is reported, never guessed.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- v0.1.0: initial tagged release.
